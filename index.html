@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schulkontakt-Manager</title>
+<meta name="description" content="Akquise-Pipeline für Schulkontakte: Status, Wiedervorlagen, Call-Ansicht mit Gesprächsnotizen.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏫</text></svg>">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+
+    <div class="brand-row">
+      <div class="logo" aria-hidden="true">🏫</div>
+      <div class="brand-text">
+        <h1>Schulkontakt-Manager</h1>
+        <p id="brandSub">Akquise-Pipeline &amp; Wiedervorlagen</p>
+      </div>
+      <div class="brand-actions">
+        <button class="btn" id="btnImport" title="Datensatz aus JSON-Datei laden">⬆︎ Import</button>
+        <button class="btn" id="btnExport" title="Alle Daten als JSON sichern">⬇︎ Backup</button>
+        <button class="btn" id="btnCsv" title="Liste als CSV exportieren">⬇︎ CSV</button>
+        <button class="btn btn-primary" id="btnNew">＋ Neue Schule</button>
+      </div>
+    </div>
+
+    <section class="kpis" aria-label="Kennzahlen">
+      <div class="kpi">
+        <div class="kpi-label">Schulen</div>
+        <div class="kpi-value" id="kpiSchools">0</div>
+        <div class="kpi-sub" id="kpiSchoolsSub">im Verteiler</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Anrufe gesamt</div>
+        <div class="kpi-value" id="kpiCalls">0</div>
+        <div class="kpi-sub" id="kpiCallsSub">protokolliert</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Zusagen</div>
+        <div class="kpi-value good" id="kpiWins">0</div>
+        <div class="kpi-sub" id="kpiWinsSub">✅</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Conversion-Rate</div>
+        <div class="kpi-value" id="kpiConv">–</div>
+        <div class="kpi-sub" id="kpiConvSub">Zusagen / Anrufe</div>
+      </div>
+      <div class="kpi is-clickable" id="kpiTodayBox" role="button" tabindex="0" title="Nur heute fällige Wiedervorlagen zeigen">
+        <div class="kpi-label">Heute fällig</div>
+        <div class="kpi-value warnv" id="kpiToday">0</div>
+        <div class="kpi-sub">Wiedervorlagen</div>
+      </div>
+      <div class="kpi is-clickable" id="kpiOverdueBox" role="button" tabindex="0" title="Nur überfällige Wiedervorlagen zeigen">
+        <div class="kpi-label">Überfällig</div>
+        <div class="kpi-value bad" id="kpiOverdue">0</div>
+        <div class="kpi-sub">Wiedervorlagen</div>
+      </div>
+    </section>
+
+    <div class="toolbar">
+      <div class="search">
+        <label class="sr-only" for="q">Suchen</label>
+        <input type="search" id="q" placeholder="Schule, Ort, Ansprechpartner, Notiz … (Strg+K)" autocomplete="off">
+      </div>
+
+      <div class="chips" id="quickFilters" role="group" aria-label="Schnellfilter">
+        <button class="chip" data-view="alle" aria-pressed="true">Alle <span class="cnt" data-cnt="alle"></span></button>
+        <button class="chip" data-view="heute" aria-pressed="false">Heute fällig <span class="cnt" data-cnt="heute"></span></button>
+        <button class="chip" data-view="ueberfaellig" aria-pressed="false">Überfällig <span class="cnt" data-cnt="ueberfaellig"></span></button>
+        <button class="chip" data-view="offen" aria-pressed="false">Offen <span class="cnt" data-cnt="offen"></span></button>
+        <button class="chip" data-view="zusagen" aria-pressed="false">Zusagen <span class="cnt" data-cnt="zusagen"></span></button>
+      </div>
+
+      <label class="sr-only" for="statusFilter">Status filtern</label>
+      <select class="control" id="statusFilter" title="Nach Status filtern">
+        <option value="">Alle Status</option>
+      </select>
+
+      <label class="sr-only" for="sortBy">Sortierung</label>
+      <select class="control" id="sortBy" title="Sortierung">
+        <option value="wiedervorlage">Wiedervorlage zuerst</option>
+        <option value="status">Status (Pipeline)</option>
+        <option value="letzterKontakt">Zuletzt kontaktiert</option>
+        <option value="name">Name A–Z</option>
+        <option value="ort">Ort A–Z</option>
+      </select>
+    </div>
+
+  </div>
+</header>
+
+<main class="page">
+  <div class="list-head">
+    <span id="listCount">0 Schulen</span>
+    <span id="listHint"></span>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div id="emptyState"></div>
+</main>
+
+<!-- Call-Ansicht -->
+<div class="overlay" id="callOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="callTitle">
+  <div class="sheet" id="callSheet"></div>
+</div>
+
+<!-- Schule anlegen / bearbeiten -->
+<div class="overlay" id="editOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="editTitle">
+  <div class="sheet narrow">
+    <div class="sheet-head">
+      <div>
+        <h2 id="editTitle">Neue Schule</h2>
+        <div class="sub">Pflichtfeld ist nur der Schulname.</div>
+      </div>
+      <button class="btn btn-ghost close" id="editClose" aria-label="Schließen">✕</button>
+    </div>
+    <form id="editForm">
+      <div class="sheet-body">
+        <div class="field-list">
+          <div class="field">
+            <label for="fName">Schulname *</label>
+            <input id="fName" name="name" required autocomplete="off" placeholder="z. B. Gesamtschule Nordstadt">
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="fOrt">Ort</label>
+              <input id="fOrt" name="ort" autocomplete="off" placeholder="z. B. Hannover">
+            </div>
+            <div class="field">
+              <label for="fTel">Telefonnummer</label>
+              <input id="fTel" name="telefon" type="tel" autocomplete="off" placeholder="z. B. 0511 1234560">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="fApName">Ansprechpartner</label>
+              <input id="fApName" name="apName" autocomplete="off" placeholder="z. B. Frau Mertens">
+            </div>
+            <div class="field">
+              <label for="fApRolle">Funktion</label>
+              <input id="fApRolle" name="apRolle" autocomplete="off" list="rollen" placeholder="z. B. Verwaltungsleitung">
+              <datalist id="rollen">
+                <option value="Schulleitung"></option>
+                <option value="Stellv. Schulleitung"></option>
+                <option value="Verwaltungsleitung"></option>
+                <option value="Sekretariat"></option>
+                <option value="Fachbereichsleitung"></option>
+                <option value="Elternvertretung"></option>
+                <option value="Förderverein"></option>
+              </datalist>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="fStatus">Status</label>
+              <select id="fStatus" name="status"></select>
+            </div>
+            <div class="field">
+              <label for="fWv">Wiedervorlage</label>
+              <input id="fWv" name="wiedervorlage" type="date">
+            </div>
+          </div>
+          <div class="field">
+            <label for="fLetzter">Datum letzter Kontakt</label>
+            <input id="fLetzter" name="letzterKontakt" type="date">
+          </div>
+          <div class="field">
+            <label for="fNotiz">Notizen</label>
+            <textarea id="fNotiz" name="notizen" placeholder="Dauerhafte Infos: Einwände, Budgetzyklus, beste Erreichbarkeit …"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="btn btn-danger" id="editDelete" hidden>Löschen</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="editCancel">Abbrechen</button>
+        <button type="submit" class="btn btn-primary">Speichern</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<input type="file" id="importFile" accept="application/json,.json" hidden>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/app.js"></script>
+</body>
+</html>
